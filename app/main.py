@@ -3,8 +3,10 @@ from sentence_transformers import SentenceTransformer
 from app.repositories.vector_repository import VectorRepository
 from contextlib import asynccontextmanager
 from app.api.routes import router
+from dotenv import load_dotenv
 
 app = FastAPI(title="Marathi Chatbot")
+load_dotenv()
 
 
 @asynccontextmanager

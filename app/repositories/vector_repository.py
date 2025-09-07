@@ -1,18 +1,20 @@
+# app/repositories/vector_repository.py
+
 from pathlib import Path
 import numpy as np
 import faiss
 import json
-import os
 
 
 class VectorRepository:
     def __init__(self, index_dir: str = None):
         # Go up from app/repositories → app → project root
         project_root = Path(__file__).resolve().parents[1].parent
-        if index_dir:
-            self.index_dir = project_root / index_dir
-        else:
-            self.index_dir = project_root / "data/faiss_index"
+        self.index_dir = (
+            (project_root / index_dir)
+            if index_dir
+            else (project_root / "data/faiss_index")
+        )
         self.index_dir.mkdir(parents=True, exist_ok=True)
         self.index_file = self.index_dir / "index.faiss"
         self.meta_file = self.index_dir / "embeddings.json"
@@ -28,31 +30,38 @@ class VectorRepository:
         with open(embeddings_path, "r", encoding="utf-8") as f:
             data = json.load(f)
 
-        vectors = np.array([d["embedding"] for d in data], dtype="float32")
-        dim = vectors.shape[1]
+        if not data:
+            raise ValueError("No embeddings found to index.")
 
-        index = faiss.IndexFlatIP(
-            dim
-        )  # Using Inner Product (dot product) for cosine similarity
+        vectors = np.array([d["embedding"] for d in data], dtype="float32")
+        if vectors.size == 0:
+            raise ValueError("Embeddings array is empty.")
+
+        dim = vectors.shape[1]
+        index = faiss.IndexFlatIP(dim)  # Cosine (with normalized vectors)
         index.add(vectors)
 
         faiss.write_index(index, str(self.index_file))
 
+        # Persist the embeddings+metadata JSON next to index for lookup
         with open(self.meta_file, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
 
         print(f"FAISS index built with {index.ntotal} vectors")
-        print("Index dimension: ", index.d)
+        print("Index dimension:", index.d)
         print("Total vectors:", index.ntotal)
         return index
 
-    def Load_index(self):
+    def load_index(self):  # pep8
         """
         Load a persisted FAISS index from disk.
         """
         if not self.index_file.exists():
             raise FileNotFoundError(f"FAISS index file {self.index_file} not found.")
         return faiss.read_index(str(self.index_file))
+
+    # Backward compatibility if you already call Load_index()
+    Load_index = load_index
 
     def load_metadata(self):
         """
